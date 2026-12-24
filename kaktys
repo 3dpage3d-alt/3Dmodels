@@ -1,0 +1,100 @@
+import FreeCAD as App
+import Part
+import math
+
+doc = App.newDocument("CactusZombie")
+
+# ==========================================
+# 1. КАШПО-ЗОМБИ (Голова + шея/основание)
+# ==========================================
+
+# Основание / воротник (усечённый конус снизу)
+collar = Part.makeCone(36, 26, 25, App.Vector(0, 0, 0))
+
+# Черепная коробка и челюсть
+cranium = Part.makeSphere(34, App.Vector(0, 0, 52))
+cranium.scale(0.92, 1.0, 1.15) # чуть вытягиваем по вертикали
+
+jaw = Part.makeCylinder(21, 32, App.Vector(0, -6, 20))
+head = collar.fuse([cranium, jaw])
+
+# Срезаем макушку, чтобы сделать горшок-кашпо (высота горшка ~78 мм)
+top_cut = Part.makeBox(120, 120, 60, App.Vector(-60, -60, 76))
+head = head.cut(top_cut)
+
+# Вырезаем внутреннюю полость горшка под землю / кактус
+pot_cavity = Part.makeCone(21, 25, 45, App.Vector(0, 0, 33))
+# Дренажное отверстие на дне
+drain_hole = Part.makeCylinder(4, 35, App.Vector(0, 0, 0))
+head = head.cut([pot_cavity, drain_hole])
+
+# Глазницы (вырезаем две глубокие сферы спереди, ось -Y)
+eye_l = Part.makeSphere(8.5, App.Vector(-12.5, -29, 54))
+eye_r = Part.makeSphere(8.5, App.Vector(12.5, -29, 54))
+head = head.cut([eye_l, eye_r])
+
+# Надбровные дуги (добавляем объём над глазами)
+brow = Part.makeBox(34, 8, 5, App.Vector(-17, -34, 60))
+head = head.fuse(brow)
+
+# Носовая полость (треугольный вырез)
+nose = Part.makeCone(5.5, 1.5, 12, App.Vector(0, -33, 41), App.Vector(0, 1, 0.3))
+head = head.cut(nose)
+
+# Открытый рот (вырез в нижней челюсти)
+mouth = Part.makeCylinder(10, 18, App.Vector(0, -28, 26), App.Vector(0, 1, 0))
+mouth.scale(1.1, 1.0, 1.2)
+head = head.cut(mouth)
+
+# Зубы (верхний и нижний ряд)
+teeth = []
+for x in [-6, -2, 2, 6]:
+    t_top = Part.makeBox(2.2, 3, 3.5, App.Vector(x - 1.1, -24, 32.5))
+    t_bot = Part.makeBox(2.2, 3, 3.5, App.Vector(x - 1.1, -24, 21.5))
+    teeth.extend([t_top, t_bot])
+head = head.fuse(teeth)
+
+# ==========================================
+# 2. КАКТУС (Отдельная деталь для печати зелёным)
+# ==========================================
+
+cactus_h = 75
+cactus_r = 19
+
+# Основное тело кактуса
+cactus = Part.makeCylinder(cactus_r, cactus_h - 15, App.Vector(0, 0, 55))
+cactus_top = Part.makeSphere(cactus_r, App.Vector(0, 0, 55 + cactus_h - 15))
+cactus = cactus.fuse(cactus_top)
+
+# Добавляем 12 продольных рёбер и колючки-бугорки
+ribs = []
+num_ribs = 12
+for i in range(num_ribs):
+    angle = (2 * math.pi / num_ribs) * i
+    rx = (cactus_r - 1.5) * math.cos(angle)
+    ry = (cactus_r - 1.5) * math.sin(angle)
+    
+    # Вертикальное ребро
+    rib = Part.makeCylinder(3.2, cactus_h - 15, App.Vector(rx, ry, 55))
+    rib_top = Part.makeSphere(3.2, App.Vector(rx, ry, 55 + cactus_h - 15))
+    ribs.extend([rib, rib_top])
+    
+    # Колючки вдоль ребра
+    for z in range(62, 115, 9):
+        sx = (cactus_r + 1.8) * math.cos(angle)
+        sy = (cactus_r + 1.8) * math.sin(angle)
+        spike = Part.makeCone(1.1, 0.2, 2.5, App.Vector(sx, sy, z), App.Vector(math.cos(angle), math.sin(angle), 0))
+        ribs.append(spike)
+
+cactus = cactus.fuse(ribs)
+
+# ==========================================
+# 3. ВЫВОД ВО FREECAD И ЭКСПОРТ В STEP
+# ==========================================
+Part.show(head, "Zombie_Planter")
+Part.show(cactus, "Cactus_Insert")
+App.ActiveDocument.recompute()
+
+# Сохраняем обе детали в папку репозитория для SolidCraft / слайсера
+head.exportStep(r"C:\Users\Admin\Documents\GitHub\3Dmodels\zombie_planter.step")
+cactus.exportStep(r"C:\Users\Admin\Documents\GitHub\3Dmodels\cactus_insert.step")
